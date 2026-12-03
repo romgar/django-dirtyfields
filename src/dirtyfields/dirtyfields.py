@@ -124,7 +124,8 @@ class DirtyFieldsMixin(object):
             pk_specified = self.pk is not None
             initial_dict = self._as_dict(check_relationship, include_primary_key=pk_specified)
             if verbose:
-                initial_dict = {key: {'saved': None, 'current': self.normalise_function[0](value)}
+                normalise, normalise_kwargs = self.normalise_function
+                initial_dict = {key: {'saved': None, 'current': normalise(value, **normalise_kwargs)}
                                 for key, value in initial_dict.items()}
             return initial_dict
 
@@ -144,9 +145,10 @@ class DirtyFieldsMixin(object):
             modified_fields.update(modified_m2m_fields)
 
         if not verbose:
-            # Keeps backward compatibility with previous function return
+            # Keeps backward compatibility with previous function return.
+            # compare_states() has already normalised the values.
             modified_fields = {
-                key: self.normalise_function[0](value['saved'])
+                key: value['saved']
                 for key, value in modified_fields.items()
             }
 

@@ -12,7 +12,8 @@ from .models import (ModelTest, ModelWithForeignKeyTest,
                      ModelWithOneToOneFieldTest,
                      SubclassModelTest, ModelWithDecimalFieldTest,
                      FileFieldModel, ImageFieldModel,
-                     OrdinaryModelTest, OrdinaryWithDirtyFieldsProxy)
+                     OrdinaryModelTest, OrdinaryWithDirtyFieldsProxy,
+                     NormaliseFunctionModelTest)
 
 
 def test_version_numbers():
@@ -177,6 +178,27 @@ def test_verbose_mode_on_adding():
     assert tm.get_dirty_fields(verbose=True) == {
         'boolean': {'saved': None, 'current': True},
         'characters': {'saved': None, 'current': u''}
+    }
+
+
+@pytest.mark.django_db
+def test_normalise_function_with_kwargs():
+    tm = NormaliseFunctionModelTest.objects.create(characters='first')
+    tm.characters = 'second'
+
+    assert tm.is_dirty()
+    assert tm.get_dirty_fields() == {'characters': 'value: first'}
+    assert tm.get_dirty_fields(verbose=True) == {
+        'characters': {'saved': 'value: first', 'current': 'value: second'}
+    }
+
+
+@pytest.mark.django_db
+def test_normalise_function_with_kwargs_on_adding():
+    tm = NormaliseFunctionModelTest(characters='first')
+
+    assert tm.get_dirty_fields(verbose=True) == {
+        'characters': {'saved': None, 'current': 'value: first'}
     }
 
 
