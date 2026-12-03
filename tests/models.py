@@ -59,6 +59,15 @@ class SubclassModelTest(ModelTest):
     pass
 
 
+def normalise_with_prefix(value, prefix):
+    return prefix + str(value)
+
+
+class NormaliseFunctionModelTest(DirtyFieldsMixin, models.Model):
+    normalise_function = (normalise_with_prefix, {'prefix': 'value: '})
+    characters = models.CharField(blank=True, max_length=80)
+
+
 class ExpressionModelTest(DirtyFieldsMixin, models.Model):
     counter = models.IntegerField(default=0)
 
