@@ -47,7 +47,7 @@ class DirtyFieldsMixin(object):
                 dispatch_uid='{name}-DirtyFieldsMixin-sweeper-m2m'.format(
                     name=self.__class__.__name__))
 
-    def _as_dict(self, check_relationship, include_primary_key=True):
+    def _as_dict(self, check_relationship, include_primary_key=True, copy=True):
         """
         Capture the model fields' state as a dictionary.
 
@@ -101,7 +101,8 @@ class DirtyFieldsMixin(object):
 
             # Explanation of copy usage here :
             # https://github.com/romgar/django-dirtyfields/commit/efd0286db8b874b5d6bd06c9e903b1a0c9cc6b00
-            all_field[field.name] = deepcopy(field_value)
+            # A state that is only compared and then thrown away needs no copy.
+            all_field[field.name] = deepcopy(field_value) if copy else field_value
 
         return all_field
 
@@ -131,7 +132,7 @@ class DirtyFieldsMixin(object):
         if check_m2m is not None and not self.ENABLE_M2M_CHECK:
             raise ValueError("You can't check m2m fields if ENABLE_M2M_CHECK is set to False")
 
-        modified_fields = compare_states(self._as_dict(check_relationship),
+        modified_fields = compare_states(self._as_dict(check_relationship, copy=False),
                                          self._original_state,
                                          self.compare_function,
                                          self.normalise_function)
