@@ -165,6 +165,11 @@ class DirtyFieldsMixin(object):
 
 
 def reset_state(sender, instance, **kwargs):
+    if kwargs.get('reverse'):
+        # m2m_changed sent from the other side of the relation,
+        # so instance is the related object, not the tracked one.
+        return
+
     # original state should hold all possible dirty fields to avoid
     # getting a `KeyError` when checking if a field is dirty or not
     update_fields = kwargs.pop('update_fields', None)

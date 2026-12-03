@@ -1,7 +1,8 @@
 import pytest
 
 from .models import ModelTest, Many2ManyModelTest, ModelWithCustomPKTest, M2MModelWithCustomPKOnM2MTest, \
-    ModelWithoutM2MCheckTest, Many2ManyWithoutMany2ManyModeEnabledModelTest
+    ModelWithoutM2MCheckTest, Many2ManyWithoutMany2ManyModeEnabledModelTest, Many2ManyToOrdinaryModelTest, \
+    OrdinaryModelTest
 
 
 @pytest.mark.django_db
@@ -51,3 +52,25 @@ def test_m2m_disabled_does_not_allow_to_check_m2m_fields():
 
     with pytest.raises(Exception):
         assert tm.get_dirty_fields(check_m2m={'dummy': True})
+
+
+@pytest.mark.django_db
+def test_m2m_change_from_reverse_side_to_ordinary_model():
+    tm = Many2ManyToOrdinaryModelTest.objects.create()
+    related = OrdinaryModelTest.objects.create()
+
+    # used to raise AttributeError, as reset_state() was called on `related`
+    related.many2manytoordinarymodeltest_set.add(tm)
+
+    assert tm.m2m_field.get() == related
+
+
+@pytest.mark.django_db
+def test_m2m_change_from_reverse_side_keeps_related_dirty_state():
+    tm = Many2ManyModelTest.objects.create()
+    related = ModelTest.objects.create()
+    related.characters = 'not saved'
+
+    related.many2manymodeltest_set.add(tm)
+
+    assert related.get_dirty_fields() == {'characters': ''}

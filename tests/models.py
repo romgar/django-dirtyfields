@@ -81,6 +81,11 @@ class Many2ManyModelTest(DirtyFieldsMixin, models.Model):
     ENABLE_M2M_CHECK = True
 
 
+class Many2ManyToOrdinaryModelTest(DirtyFieldsMixin, models.Model):
+    m2m_field = models.ManyToManyField(OrdinaryModelTest)
+    ENABLE_M2M_CHECK = True
+
+
 class Many2ManyWithoutMany2ManyModeEnabledModelTest(DirtyFieldsMixin, models.Model):
     m2m_field = models.ManyToManyField(ModelTest)
 
