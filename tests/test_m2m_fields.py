@@ -51,3 +51,17 @@ def test_m2m_disabled_does_not_allow_to_check_m2m_fields():
 
     with pytest.raises(Exception):
         assert tm.get_dirty_fields(check_m2m={'dummy': True})
+
+
+@pytest.mark.django_db
+def test_m2m_state_uses_prefetched_objects(django_assert_num_queries):
+    tm = Many2ManyModelTest.objects.create()
+    tm2 = ModelTest.objects.create()
+    tm.m2m_field.add(tm2)
+    tm = Many2ManyModelTest.objects.prefetch_related('m2m_field').get(pk=tm.pk)
+
+    # only the UPDATE, the m2m state is taken from the prefetched objects
+    with django_assert_num_queries(1):
+        tm.save()
+
+    assert tm._original_m2m_state == {'m2m_field': {tm2.pk}}

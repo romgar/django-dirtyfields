@@ -113,7 +113,12 @@ class DirtyFieldsMixin(object):
                 if self.FIELDS_TO_CHECK and (f.attname not in self.FIELDS_TO_CHECK):
                     continue
 
-                m2m_fields[f.attname] = set([obj.pk for obj in getattr(self, f.attname).all()])
+                manager = getattr(self, f.attname)
+                if f.attname in getattr(self, '_prefetched_objects_cache', {}):
+                    m2m_fields[f.attname] = set(obj.pk for obj in manager.all())
+                else:
+                    # Only the pks are needed, so don't build the related instances.
+                    m2m_fields[f.attname] = set(manager.values_list('pk', flat=True))
 
         return m2m_fields
 
