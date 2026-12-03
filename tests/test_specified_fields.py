@@ -78,3 +78,14 @@ def test_dirty_fields_on_model_with_specified_fields_can_save_when_non_tracked_f
     tm.save()
     assert "fk_field" in tm._original_state
     assert "boolean2" not in tm._original_state
+
+
+@pytest.mark.django_db
+def test_specified_fk_field_by_attname_is_not_dirty_after_save_with_update_fields():
+    tm = ModelWithSpecifiedFieldsAndForeignKeyTest2.objects.create()
+    tm.fk_field = ModelTest.objects.create()
+    assert tm.is_dirty(check_relationship=True)
+
+    tm.save(update_fields=["fk_field"])
+
+    assert not tm.is_dirty(check_relationship=True)

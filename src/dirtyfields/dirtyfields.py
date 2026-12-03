@@ -174,7 +174,7 @@ def reset_state(sender, instance, **kwargs):
     if update_fields is not None:
         for field_name in update_fields:
             field = sender._meta.get_field(field_name)
-            if not FIELDS_TO_CHECK or (field.name in FIELDS_TO_CHECK):
+            if not FIELDS_TO_CHECK or field.name in FIELDS_TO_CHECK or field.attname in FIELDS_TO_CHECK:
 
                 if field.get_attname() in instance.get_deferred_fields():
                     continue
