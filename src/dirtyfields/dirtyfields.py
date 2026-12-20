@@ -1,11 +1,43 @@
 from copy import deepcopy
+
+import django
 from django.core.exceptions import ValidationError
 from django.core.files import File
+from django.db import models
 from django.db.models.expressions import BaseExpression
 from django.db.models.expressions import Combinable
+from django.db.models.query_utils import DeferredAttribute
 from django.db.models.signals import post_save, m2m_changed
 
 from .compare import raw_compare, compare_states, normalise_value
+
+
+class _DeferredFieldFetcher:
+    def __init__(self, fetcher):
+        self.fetcher = fetcher
+        self.fetch_one = fetcher.fetch_one
+
+    def fetch_many(self, instances):
+        # Django's bulk load bypasses refresh_from_db(). Only snapshot fields
+        # that were still deferred, leaving manually assigned values alone.
+        field = self.fetcher.field
+        deferred = [obj for obj in instances if field.attname not in obj.__dict__]
+        self.fetcher.fetch_many(instances)
+        for obj in deferred:
+            obj._original_state.update(obj._as_dict(check_relationship=True, fields=[field]))
+
+
+class _DirtyFieldsFetchPeers:
+    track_peers = True
+
+    def fetch(self, fetcher, instance):
+        # Related objects can inherit the fetch mode without using the mixin.
+        if isinstance(instance, DirtyFieldsMixin) and isinstance(fetcher, DeferredAttribute):
+            fetcher = _DeferredFieldFetcher(fetcher)
+        models.FETCH_PEERS.fetch(fetcher, instance)
+
+
+_FETCH_PEERS = _DirtyFieldsFetchPeers()
 
 
 def get_m2m_with_model(given_model):
@@ -36,6 +68,12 @@ class DirtyFieldsMixin(object):
             self._connect_m2m_relations()
         reset_state(sender=self.__class__, instance=self)
 
+    @classmethod
+    def from_db(cls, db, field_names, values, **kwargs):
+        if django.VERSION >= (6, 1) and kwargs.get("fetch_mode") is models.FETCH_PEERS:
+            kwargs["fetch_mode"] = _FETCH_PEERS
+        return super().from_db(db, field_names, values, **kwargs)
+
     def refresh_from_db(self, using=None, fields=None, *args, **kwargs):
         super().refresh_from_db(using, fields, *args, **kwargs)
         reset_state(sender=self.__class__, instance=self, update_fields=fields)
@@ -47,7 +85,7 @@ class DirtyFieldsMixin(object):
                 dispatch_uid='{name}-DirtyFieldsMixin-sweeper-m2m'.format(
                     name=self.__class__.__name__))
 
-    def _as_dict(self, check_relationship, include_primary_key=True):
+    def _as_dict(self, check_relationship, include_primary_key=True, *, fields=None):
         """
         Capture the model fields' state as a dictionary.
 
@@ -58,7 +96,9 @@ class DirtyFieldsMixin(object):
 
         deferred_fields = self.get_deferred_fields()
 
-        for field in self._meta.concrete_fields:
+        if fields is None:
+            fields = self._meta.concrete_fields
+        for field in fields:
 
             # For backward compatibility reasons, in particular for fkey fields, we check both
             # the real name and the wrapped name (it means that we can specify either the field

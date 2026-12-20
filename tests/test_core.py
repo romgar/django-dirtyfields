@@ -10,6 +10,7 @@ from django.db.models.fields.files import ImageFile
 import dirtyfields
 from .models import (ModelTest, ModelWithForeignKeyTest,
                      ModelWithOneToOneFieldTest,
+                     ModelWithSpecifiedFieldsAndForeignKeyTest2,
                      SubclassModelTest, ModelWithDecimalFieldTest,
                      FileFieldModel, ImageFieldModel,
                      OrdinaryModelTest, OrdinaryWithDirtyFieldsProxy)
@@ -147,6 +148,47 @@ def test_deferred_fields():
     tm.characters = 'foo'
     # 'characters' is not tracked as it is deferred
     assert tm.get_dirty_fields() == {'boolean': True}
+
+
+@pytest.mark.skipif(django.VERSION < (6, 1), reason="fetch modes were added in Django 6.1")
+@pytest.mark.django_db
+def test_deferred_fields_loaded_with_fetch_peers(django_assert_num_queries):
+    from django.db.models import FETCH_PEERS
+
+    for value in ("first", "second", "third"):
+        ModelTest.objects.create(characters=value)
+
+    first, second, third = ModelTest.objects.defer("characters").order_by("pk").fetch_mode(FETCH_PEERS)
+    second.boolean = False
+    third.characters = "assigned before fetch"
+    with django_assert_num_queries(1):
+        assert first.characters == "first"
+        first.characters = "changed"
+        second.characters = "changed"
+        assert third.characters == "assigned before fetch"
+        third.characters = "assigned again"
+        assert first.get_dirty_fields() == {"characters": "first"}
+        assert second.get_dirty_fields() == {"characters": "second", "boolean": True}
+        assert third.get_dirty_fields() == {}
+
+    second.save_dirty_fields()
+    assert ModelTest.objects.get(pk=second.pk).characters == "changed"
+
+
+@pytest.mark.skipif(django.VERSION < (6, 1), reason="fetch modes were added in Django 6.1")
+@pytest.mark.django_db
+def test_fetch_peers_tracks_deferred_foreign_key_by_attname(django_assert_num_queries):
+    from django.db.models import FETCH_PEERS
+
+    objects = ModelWithSpecifiedFieldsAndForeignKeyTest2.objects
+    related = ModelTest.objects.create()
+    objects.create(fk_field=related)
+    objects.create()
+    first, second = objects.only("pk").order_by("pk").fetch_mode(FETCH_PEERS)
+    with django_assert_num_queries(1):
+        assert first.fk_field_id == related.pk
+        second.fk_field = related
+        assert second.get_dirty_fields(check_relationship=True) == {"fk_field": None}
 
 
 def test_validationerror():
